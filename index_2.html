@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAQIB KAYANI - ULTIMATE MASTER SHOT (Continuous Flow)</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Three.js Core -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Load Three.js Font Loader and Text Geometry for 3D Text -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/FontLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/geometries/TextGeometry.js"></script>
+    <!-- Load Three.js Post-Processing Extensions for Bloom Effect -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+    
+    <style>
+        /* Custom CSS for a dark, futuristic aesthetic and mobile responsiveness */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0d1117; /* Deep charcoal background */
+            overflow: hidden; /* Prevent scrolling */
+        }
+        #logo-container {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+        canvas {
+            display: block;
+        }
+        /* Ensure the canvas fills the container */
+        #three-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="logo-container">
+        <canvas id="three-canvas"></canvas>
+    </div>
+    
+    <script>
+        // Global variables for Three.js
+        let scene, camera, renderer, textMesh, shadowCore, particlesA, particlesB, composer, bloomPass;
+        let mouseX = 0, mouseY = 0;
+        let windowHalfX = window.innerWidth / 2;
+        let windowHalfY = window.innerHeight / 2;
+        const clock = new THREE.Clock();
+
+        // Constants for animation control
+        const Z_RANGE = 60; 
+        const PARTICLE_COUNT = 4000; 
+        const STAR_COUNT = 5000; 
+        const CAMERA_DISTANCE = 110; 
+
+        // Fixed Target Speeds (No cinematic hold)
+        const FIXED_ROTATION_FACTOR = 0.025; 
+        const FIXED_FLOW_FACTOR = 1.55;
+
+        const controls = {
+            rotationFactor: FIXED_ROTATION_FACTOR, 
+            flowFactor: FIXED_FLOW_FACTOR,      
+            originalBloomStrength: 1.8 
+        };
+
+        // --- Utility Functions ---
+
+        /**
+         * Clamps the delta time to prevent animation jumps when the tab is out of focus.
+         */
+        function getClampedDelta() {
+            let delta = clock.getDelta();
+            if (delta > 0.066) { 
+                delta = 0.066;
+            }
+            return delta;
+        }
+        
+        // --- Core 3D Setup ---
+
+        function init() {
+            try {
+                const canvas = document.getElementById('three-canvas');
+
+                // 1. Scene setup
+                scene = new THREE.Scene();
+                scene.fog = new THREE.Fog(0x0d1117, 10, 150);
+
+                // 2. Camera setup 
+                camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+                camera.position.z = CAMERA_DISTANCE;
+
+                // 3. Renderer setup
+                renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.setPixelRatio(window.devicePixelRatio);
+
+                // 4. Lighting
+                const ambientLight = new THREE.AmbientLight(0x404040, 3);
+                scene.add(ambientLight);
+
+                const directionalLight = new THREE.DirectionalLight(0xffffff, 4);
+                directionalLight.position.set(5, 10, 7.5);
+                scene.add(directionalLight);
+                
+                const pointLight = new THREE.PointLight(0x00ffff, 15, 100); 
+                pointLight.position.set(0, 0, 0); 
+                scene.add(pointLight);
+
+                
+                // 5. Create 3D Text Geometry (Loads asynchronously)
+                const loader = new THREE.FontLoader();
+                const FONT_URL = 'https://threejs.org/examples/fonts/droid/droid_sans_bold.typeface.json';
+                
+                loader.load(FONT_URL, function (font) {
+                    
+                    const textGeometry = new THREE.TextGeometry('SAQIB KAYANI', {
+                        font: font,
+                        size: 20, 
+                        height: 1, 
+                        curveSegments: 12,
+                        bevelEnabled: true,
+                        bevelThickness: 0.1,
+                        bevelSize: 0.1,
+                        bevelOffset: 0,
+                        bevelSegments: 5
+                    });
+                    
+                    textGeometry.computeBoundingBox();
+                    // Center the text 
+                    const boundingBox = textGeometry.boundingBox;
+                    const centerOffset = -0.5 * (boundingBox.max.x - boundingBox.min.x);
+                    textGeometry.translate(centerOffset, 0, 0);
+                    
+                    // TEXT COLORS: Silver base with vibrant Cyan glow
+                    const textMaterial = new THREE.MeshPhysicalMaterial({
+                        color: 0xaaaaaa, // Silver/Light Gray base
+                        metalness: 1.0, 
+                        roughness: 0.05,
+                        clearcoat: 1.0,
+                        clearcoatRoughness: 0.1,
+                        reflectivity: 1.0,
+                        emissive: 0x00ffff, // Electric Cyan emissive 
+                        emissiveIntensity: 0.5 
+                    });
+                    
+                    textMesh = new THREE.Mesh(textGeometry, textMaterial);
+                    scene.add(textMesh);
+                    
+                    shadowCore.scale.set(4, 2, 1); 
+
+                },
+                // Optional progress callback
+                function (xhr) {
+                    console.log((xhr.loaded / xhr.total * 100) + '% loaded font');
+                },
+                // Optional error callback
+                function (err) {
+                    console.error('An error happened loading the font:', err);
+                });
+                
+                // 6. Shadow Core 
+                const coreGeometry = new THREE.OctahedronGeometry(4); 
+                const coreMaterial = new THREE.MeshStandardMaterial({
+                    color: 0x010101, 
+                    emissive: 0x000000,
+                    metalness: 0.0,
+                    roughness: 1.0, 
+                    transparent: true,
+                    opacity: 0.1 
+                });
+                shadowCore = new THREE.Mesh(coreGeometry, coreMaterial);
+                scene.add(shadowCore);
+
+
+                // 7. Add Starfield Background
+                const starGeometry = new THREE.BufferGeometry();
+                const starVertices = [];
+                for (let i = 0; i < STAR_COUNT; i++) {
+                    const x = (Math.random() - 0.5) * 400;
+                    const y = (Math.random() - 0.5) * 400;
+                    const z = (Math.random() - 0.5) * 400;
+                    starVertices.push(x, y, z);
+                }
+                starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starVertices, 3));
+                
+                const starMaterial = new THREE.PointsMaterial({
+                    color: 0xaaaaaa,
+                    size: 0.3,
+                    blending: THREE.AdditiveBlending,
+                    transparent: true,
+                    opacity: 0.7
+                });
+                stars = new THREE.Points(starGeometry, starMaterial);
+                scene.add(stars);
+
+
+                // 8. Create Particle Trails (Violet/Magenta and Electric Blue)
+                const positionsA = new Float32Array(PARTICLE_COUNT * 3);
+                const positionsB = new Float32Array(PARTICLE_COUNT * 3);
+                
+                const initialPosA = []; 
+                const initialPosB = []; 
+                
+                // GAP_OFFSET ensures particles do not intersect the central text geometry
+                const GAP_OFFSET = 5; 
+
+                for (let i = 0; i < PARTICLE_COUNT; i++) {
+                    const i3 = i * 3;
+                    
+                    // Particle volume spread
+                    const x = (Math.random() - 0.5) * 35; 
+                    const y = (Math.random() - 0.5) * 25;
+                    
+                    // The particle position must be at least GAP_OFFSET away from Z=0.
+                    let z_depth = Math.random() * ((Z_RANGE / 2) - GAP_OFFSET); 
+                    let z_side = z_depth + GAP_OFFSET; 
+                    
+                    let z_final = (Math.random() > 0.5) ? z_side : -z_side;
+
+                    positionsA[i3] = x;
+                    positionsA[i3 + 1] = y;
+                    positionsA[i3 + 2] = z_final;
+                    initialPosA.push(x, y, z_final); 
+
+                    positionsB[i3] = x;
+                    positionsB[i3 + 1] = y;
+                    positionsB[i3 + 2] = -z_final; 
+                    initialPosB.push(x, y, -z_final); 
+                }
+
+                const geometryA = new THREE.BufferGeometry();
+                geometryA.setAttribute('position', new THREE.BufferAttribute(positionsA, 3));
+                geometryA.setAttribute('initialPosition', new THREE.Float32BufferAttribute(initialPosA, 3));
+
+                const materialA = new THREE.PointsMaterial({
+                    color: 0xaa00ff, // Violet/Magenta
+                    size: 0.2, 
+                    blending: THREE.AdditiveBlending,
+                    transparent: true,
+                    depthWrite: false
+                });
+                particlesA = new THREE.Points(geometryA, materialA);
+                scene.add(particlesA);
+
+                const geometryB = new THREE.BufferGeometry();
+                geometryB.setAttribute('position', new THREE.BufferAttribute(positionsB, 3));
+                geometryB.setAttribute('initialPosition', new THREE.Float32BufferAttribute(initialPosB, 3));
+
+                const materialB = new THREE.PointsMaterial({
+                    color: 0x00aaff, // Electric Blue
+                    size: 0.15, 
+                    blending: THREE.AdditiveBlending,
+                    transparent: true,
+                    depthWrite: false
+                });
+                particlesB = new THREE.Points(geometryB, materialB);
+                scene.add(particlesB);
+
+                // 9. Post-Processing Setup (Bloom Effect)
+                if (typeof THREE.EffectComposer !== 'undefined' && typeof THREE.UnrealBloomPass !== 'undefined') {
+                    composer = new THREE.EffectComposer(renderer);
+                    composer.addPass(new THREE.RenderPass(scene, camera));
+
+                    bloomPass = new THREE.UnrealBloomPass(
+                        new THREE.Vector2(window.innerWidth, window.innerHeight),
+                        controls.originalBloomStrength, 
+                        0.4, 
+                        0.80 
+                    );
+                    composer.addPass(bloomPass);
+                } else {
+                    console.error("Bloom Effect scripts did not load. Falling back to standard rendering.");
+                    composer = null;
+                }
+
+                // 10. Event listeners
+                document.addEventListener('mousemove', onDocumentMouseMove, false);
+                document.addEventListener('touchmove', onDocumentTouchMove, false);
+                window.addEventListener('resize', onWindowResize, false);
+                
+            } catch (error) {
+                console.error("Initialization Error:", error);
+            }
+        }
+
+        // --- Event Handlers ---
+
+        function onWindowResize() {
+            windowHalfX = window.innerWidth / 2;
+            windowHalfY = window.innerHeight / 2;
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            if (composer) {
+                composer.setSize(window.innerWidth, window.innerHeight); 
+            }
+        }
+
+        function onDocumentMouseMove(event) {
+            // Mouse controls remain for interactive camera movement
+            mouseX = (event.clientX - windowHalfX) * 0.5;
+            mouseY = (event.clientY - windowHalfY) * 0.5;
+        }
+        
+        function onDocumentTouchMove(event) {
+            // Touch controls remain for interactive camera movement
+            if (event.touches.length === 1) {
+                event.preventDefault();
+                mouseX = (event.touches[0].pageX - windowHalfX) * 0.5;
+                mouseY = (event.touches[0].pageY - windowHalfY) * 0.5;
+            }
+        }
+        
+        // --- Animation Loop ---
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const delta = getClampedDelta();
+            const time = clock.getElapsedTime();
+            
+            // Fixed factors are used directly from the controls object
+            const currentRot = controls.rotationFactor;
+            const currentFlow = controls.flowFactor;
+            const currentBloomStrength = controls.originalBloomStrength;
+
+            if (bloomPass) {
+                bloomPass.strength = currentBloomStrength;
+            }
+            
+            // --- CORE ENERGY SIGNATURE (Animated Text) ---
+            if (textMesh) {
+                // Pulse the emissive intensity (Breathing glow effect)
+                textMesh.material.emissiveIntensity = 0.5 + Math.sin(time * 5) * 0.3;
+                
+                // Shift the emissive color slightly (subtle movement in the cyan glow)
+                const hueShift = (Math.sin(time * 0.5) * 0.02) + 0.5; 
+                textMesh.material.emissive.setHSL(hueShift, 1.0, 0.5);
+            
+                // Text Rotation (Continuous)
+                textMesh.rotation.x += currentRot * 0.2 * delta * 60; 
+                textMesh.rotation.y += currentRot * 1.0 * delta * 60; 
+                textMesh.rotation.z += currentRot * 0.4 * delta * 60;
+                
+                // Rhythmic Pulse effect: Scale the Text subtly
+                const pulseTime = time * 2.5;
+                const scaleFactor = 1.0 + Math.sin(pulseTime) * 0.02; 
+                textMesh.scale.set(scaleFactor, scaleFactor, scaleFactor);
+            }
+            
+            if (shadowCore) {
+                // Core rotation (Continuous)
+                shadowCore.rotation.x -= currentRot * 0.5 * delta * 60; 
+                shadowCore.rotation.y += currentRot * 0.8 * delta * 60;
+
+                const pulseTime = time * 2.5;
+                // Subtle scaling for the core
+                shadowCore.scale.z = 1.0 + Math.sin(pulseTime) * 0.01;
+            }
+
+
+            // 1. Camera Movement (only based on mouse/touch position)
+            camera.position.x += ( (mouseX / 400) - camera.position.x ) * 0.05;
+            camera.position.y += ( -(mouseY / 400) - camera.position.y ) * 0.05;
+            camera.position.z += (CAMERA_DISTANCE - camera.position.z) * 0.05; 
+            
+            camera.lookAt(scene.position);
+
+
+            // 3. Particle Movement (Gateway Flow & Organic Noise)
+            
+            function updateParticles(particles, flowDirection) {
+                const positions = particles.geometry.attributes.position.array;
+                const initialPositions = particles.geometry.attributes.initialPosition.array;
+                const particleCount = positions.length / 3;
+
+                for (let i = 0; i < particleCount; i++) {
+                    const i3 = i * 3;
+                    const iInit3 = i3;
+                    
+                    // --- Particle Flow (Continuous) ---
+                    positions[i3 + 2] += flowDirection * delta * currentFlow * 5; 
+                    
+                    // Looping the particles (z-reset)
+                    if (positions[i3 + 2] > (Z_RANGE / 2)) {
+                        positions[i3 + 2] -= Z_RANGE;
+                    } else if (positions[i3 + 2] < -(Z_RANGE / 2)) {
+                        positions[i3 + 2] += Z_RANGE;
+                    }
+
+                    // Opacity Fade
+                    const normalizedZ = Math.abs(positions[i3 + 2] / (Z_RANGE / 2));
+                    particles.material.opacity = 1 - normalizedZ * 0.7; 
+                    
+                    // --- Organic Movement (Simulated Noise) ---
+                    const noiseSpeed = 2.0;
+                    const noiseAmplitude = 0.5;
+                    
+                    positions[i3] = initialPositions[iInit3] + Math.sin(time * noiseSpeed + positions[i3 + 2] * 0.5) * noiseAmplitude;
+                    positions[i3 + 1] = initialPositions[iInit3 + 1] + Math.cos(time * noiseSpeed + positions[i3 + 2] * 0.5) * noiseAmplitude;
+                }
+                particles.geometry.attributes.position.needsUpdate = true;
+                particles.rotation.z += 0.003 * delta * 60 * currentFlow * 0.5; 
+            }
+            
+            // Group A (Violet): Outward flow (+Z)
+            if (particlesA) {
+                updateParticles(particlesA, 1);
+            }
+            
+            // Group B (Electric Blue): Inward flow (-Z)
+            if (particlesB) {
+                updateParticles(particlesB, -1);
+            }
+
+            // 4. Render
+            if (composer) {
+                renderer.clear();
+                composer.render();
+            } else if (renderer) {
+                renderer.render(scene, camera);
+            }
+        }
+
+        // Initialize and start the loop
+        window.onload = function () {
+            init();
+            animate();
+        };
+
+    </script>
+
+</body>
+</html>
+
